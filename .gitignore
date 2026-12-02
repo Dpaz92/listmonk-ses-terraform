@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.zip
+.terraform/
+.terraform.lock.hcl.bak
+*.tfstate*
+*.tfvars
+!example.tfvars
+infra/build/
+listmonk/.env
+listmonk/Caddyfile

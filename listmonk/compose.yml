@@ -1,0 +1,63 @@
+# Listmonk + Postgres + Caddy (automatic HTTPS).
+# On AWS, .env and Caddyfile are written at boot (see infra/templates/user-data.sh.tftpl).
+# Locally: cp .env.example .env && cp Caddyfile.local Caddyfile && docker compose up
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: listmonk
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      POSTGRES_DB: listmonk
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U listmonk"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    # No published ports: only the listmonk container can reach it.
+
+  listmonk:
+    image: listmonk/listmonk:${LISTMONK_VERSION:-v4.1.0}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # Install on first boot, apply upgrades on later boots, then run.
+    command: [sh, -c, "./listmonk --install --idempotent --yes --config '' && ./listmonk --upgrade --yes --config '' && ./listmonk --config ''"]
+    environment:
+      LISTMONK_app__address: 0.0.0.0:9000
+      LISTMONK_db__host: db
+      LISTMONK_db__port: "5432"
+      LISTMONK_db__user: listmonk
+      LISTMONK_db__password: ${DB_PASSWORD:?set DB_PASSWORD}
+      LISTMONK_db__database: listmonk
+      LISTMONK_db__ssl_mode: disable
+      LISTMONK_ADMIN_USER: admin
+      LISTMONK_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
+      TZ: Etc/UTC
+    volumes:
+      - uploads:/listmonk/uploads
+    expose:
+      - "9000"
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on:
+      - listmonk
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  db-data:
+  uploads:
+  caddy-data:
+  caddy-config:

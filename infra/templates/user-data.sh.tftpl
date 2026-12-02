@@ -1,0 +1,38 @@
+#!/bin/bash
+# Boots Listmonk on Amazon Linux 2023 (arm64). Secrets are read from SSM at boot
+# and written to a root-only .env; they never appear in user data.
+set -euo pipefail
+
+dnf -y upgrade --security
+dnf -y install docker
+systemctl enable --now docker
+
+COMPOSE_VERSION=v2.29.7
+mkdir -p /usr/local/lib/docker/cli-plugins
+curl -fsSL "https://github.com/docker/compose/releases/download/$${COMPOSE_VERSION}/docker-compose-linux-aarch64" \
+  -o /usr/local/lib/docker/cli-plugins/docker-compose
+chmod 0755 /usr/local/lib/docker/cli-plugins/docker-compose
+
+install -d -m 0700 /opt/listmonk
+cd /opt/listmonk
+
+cat > compose.yml <<'COMPOSE'
+${compose_file}
+COMPOSE
+
+cat > Caddyfile <<'CADDY'
+${caddyfile}
+CADDY
+
+param() {
+  aws ssm get-parameter --region "${region}" --with-decryption --name "$1" --query Parameter.Value --output text
+}
+
+umask 077
+cat > .env <<ENV
+DB_PASSWORD=$(param "${db_password_param}")
+ADMIN_PASSWORD=$(param "${admin_password_param}")
+LISTMONK_VERSION=${listmonk_version}
+ENV
+
+docker compose up -d

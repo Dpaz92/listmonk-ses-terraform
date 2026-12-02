@@ -1,0 +1,4 @@
+# Local development: plain HTTP on http://localhost. Copy to ./Caddyfile.
+:80 {
+	reverse_proxy listmonk:9000
+}

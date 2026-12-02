@@ -1,0 +1,6 @@
+domain             = "example.com"
+route53_zone_id    = "Z0123456789ABCDEFGHIJ"
+acme_email         = "ops@example.com"
+dmarc_policy       = "none"
+dmarc_report_email = "dmarc-reports@example.com"
+# github_repository = "your-user/listmonk-ses-terraform"

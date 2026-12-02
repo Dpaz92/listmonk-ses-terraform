@@ -1,0 +1,38 @@
+name: Deploy code
+
+# Code-only deploy: rebuilds the bundle and updates the Lambda function.
+# Infrastructure changes go through `terraform apply`.
+# Requires repository variables AWS_REGION, AWS_DEPLOY_ROLE_ARN (terraform output github_deploy_role_arn)
+# and LAMBDA_FUNCTION_NAME. No AWS keys are stored in GitHub: credentials come from OIDC.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: app
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Update function code
+        run: |
+          cd app/dist && zip -q lambda.zip index.mjs
+          aws lambda update-function-code \
+            --function-name "${{ vars.LAMBDA_FUNCTION_NAME }}" \
+            --zip-file fileb://lambda.zip
+          aws lambda wait function-updated --function-name "${{ vars.LAMBDA_FUNCTION_NAME }}"
